@@ -37,6 +37,7 @@ class GreenhouseScraper(BaseScraper):
                 location=(job.get("location") or {}).get("name"),
                 department=dept_name,
                 url=job.get("absolute_url"),
+                published_at=job.get("updated_at"),
                 metadata={
                     "internal_job_id": job.get("internal_job_id"),
                     "updated_at": job.get("updated_at"),

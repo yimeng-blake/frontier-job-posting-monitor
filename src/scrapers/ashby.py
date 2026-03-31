@@ -28,6 +28,7 @@ class AshbyScraper(BaseScraper):
                 team=job.get("team"),
                 employment_type=job.get("employmentType"),
                 url=job.get("jobUrl"),
+                published_at=job.get("publishedAt"),
                 metadata={
                     "publishedAt": job.get("publishedAt"),
                     "isRemote": job.get("isRemote"),

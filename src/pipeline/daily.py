@@ -89,7 +89,7 @@ def _upsert_postings(cur, company_id: int, postings: list[NormalizedPosting], no
             description_plain STRING, description_html STRING,
             location STRING, department STRING, team STRING,
             employment_type STRING, url STRING, content_hash STRING,
-            now_ts STRING
+            published_at STRING, metadata_json STRING, now_ts STRING
         )
     """)
     execute(cur, "TRUNCATE TABLE tmp_postings")
@@ -99,12 +99,12 @@ def _upsert_postings(cur, company_id: int, postings: list[NormalizedPosting], no
     all_rows = [
         (company_id, p.external_id, p.title, p.description_plain, p.description_html,
          p.location, p.department, p.team, p.employment_type, p.url,
-         p.content_hash, now_str)
+         p.content_hash, p.published_at, json.dumps(p.metadata) if p.metadata else None, now_str)
         for p in postings
     ]
     for i in range(0, len(all_rows), CHUNK):
         chunk = all_rows[i : i + CHUNK]
-        placeholders = ",".join(["(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)"] * len(chunk))
+        placeholders = ",".join(["(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)"] * len(chunk))
         flat_params = [val for row in chunk for val in row]
         cur.execute(
             f"INSERT INTO tmp_postings VALUES {placeholders}",
@@ -122,18 +122,20 @@ def _upsert_postings(cur, company_id: int, postings: list[NormalizedPosting], no
             description_html = s.description_html, location = s.location,
             department = s.department, team = s.team,
             employment_type = s.employment_type, url = s.url,
-            content_hash = s.content_hash, last_seen_at = s.now_ts,
-            updated_at = s.now_ts, is_active = TRUE, removed_at = NULL
+            content_hash = s.content_hash, published_at = TRY_TO_TIMESTAMP_TZ(s.published_at),
+            metadata_json = TRY_PARSE_JSON(s.metadata_json),
+            last_seen_at = s.now_ts, updated_at = s.now_ts, is_active = TRUE, removed_at = NULL
         WHEN MATCHED THEN UPDATE SET
             last_seen_at = s.now_ts, is_active = TRUE, removed_at = NULL
         WHEN NOT MATCHED THEN INSERT (
             company_id, external_id, title, description_plain, description_html,
             location, department, team, employment_type, url,
-            content_hash, first_seen_at, last_seen_at
+            content_hash, published_at, metadata_json, first_seen_at, last_seen_at
         ) VALUES (
             s.company_id, s.external_id, s.title, s.description_plain, s.description_html,
             s.location, s.department, s.team, s.employment_type, s.url,
-            s.content_hash, s.now_ts, s.now_ts
+            s.content_hash, TRY_TO_TIMESTAMP_TZ(s.published_at), TRY_PARSE_JSON(s.metadata_json),
+            s.now_ts, s.now_ts
         )
     """)
     logger.info("  MERGE complete for company_id=%d", company_id)
@@ -349,12 +351,12 @@ async def run_daily_pipeline(cfg: AppConfig, skip_classify: bool = False) -> dic
                 all_rows.append((
                     cid, p.external_id, p.title, p.description_plain, p.description_html,
                     p.location, p.department, p.team, p.employment_type, p.url,
-                    p.content_hash, now_str,
+                    p.content_hash, p.published_at, json.dumps(p.metadata) if p.metadata else None, now_str,
                 ))
 
         for i in range(0, len(all_rows), CHUNK):
             chunk = all_rows[i : i + CHUNK]
-            placeholders = ",".join(["(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)"] * len(chunk))
+            placeholders = ",".join(["(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)"] * len(chunk))
             flat = [val for row in chunk for val in row]
             cur.execute(f"INSERT INTO tmp_postings VALUES {placeholders}", flat)
 
@@ -370,18 +372,22 @@ async def run_daily_pipeline(cfg: AppConfig, skip_classify: bool = False) -> dic
                 description_html = s.description_html, location = s.location,
                 department = s.department, team = s.team,
                 employment_type = s.employment_type, url = s.url,
-                content_hash = s.content_hash, last_seen_at = s.now_ts,
-                updated_at = s.now_ts, is_active = TRUE, removed_at = NULL
+                content_hash = s.content_hash, published_at = TRY_TO_TIMESTAMP_TZ(s.published_at),
+                metadata_json = TRY_PARSE_JSON(s.metadata_json),
+                last_seen_at = s.now_ts, updated_at = s.now_ts, is_active = TRUE, removed_at = NULL
             WHEN MATCHED THEN UPDATE SET
-                last_seen_at = s.now_ts, is_active = TRUE, removed_at = NULL
+                last_seen_at = s.now_ts, is_active = TRUE, removed_at = NULL,
+                published_at = COALESCE(t.published_at, TRY_TO_TIMESTAMP_TZ(s.published_at)),
+                metadata_json = COALESCE(TRY_PARSE_JSON(s.metadata_json), t.metadata_json)
             WHEN NOT MATCHED THEN INSERT (
                 company_id, external_id, title, description_plain, description_html,
                 location, department, team, employment_type, url,
-                content_hash, first_seen_at, last_seen_at
+                content_hash, published_at, metadata_json, first_seen_at, last_seen_at
             ) VALUES (
                 s.company_id, s.external_id, s.title, s.description_plain, s.description_html,
                 s.location, s.department, s.team, s.employment_type, s.url,
-                s.content_hash, s.now_ts, s.now_ts
+                s.content_hash, TRY_TO_TIMESTAMP_TZ(s.published_at), TRY_PARSE_JSON(s.metadata_json),
+                s.now_ts, s.now_ts
             )
         """)
         logger.info("MERGE complete for all companies")

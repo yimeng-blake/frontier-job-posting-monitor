@@ -23,6 +23,13 @@ class LeverScraper(BaseScraper):
             additional_plain = job.get("additionalPlain") or ""
             full_plain = f"{description_body}\n{additional_plain}".strip() or None
 
+            # Lever uses Unix millis for createdAt
+            created_ms = job.get("createdAt")
+            published_iso = None
+            if created_ms:
+                from datetime import datetime, timezone
+                published_iso = datetime.fromtimestamp(created_ms / 1000, tz=timezone.utc).isoformat()
+
             results.append(NormalizedPosting(
                 external_id=str(job["id"]),
                 title=job.get("text", ""),
@@ -32,6 +39,7 @@ class LeverScraper(BaseScraper):
                 department=categories.get("team"),
                 employment_type=categories.get("commitment"),
                 url=job.get("hostedUrl"),
+                published_at=published_iso,
                 metadata={
                     "createdAt": job.get("createdAt"),
                     "categories": categories,

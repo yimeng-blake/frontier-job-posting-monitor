@@ -16,6 +16,7 @@ class NormalizedPosting:
     team: str | None = None
     employment_type: str | None = None
     url: str | None = None
+    published_at: str | None = None  # ISO 8601 timestamp from the source API
     metadata: dict = field(default_factory=dict)
 
     @property
