@@ -16,3 +16,11 @@ venv/
 .DS_Store
 rsa_key.p8
 rsa_key.pub
+progress_report.js
+node_modules/
+.next/
+dashboard/node_modules/
+dashboard/.next/
+dashboard/.claude/
+package-lock.json
+dashboard/package-lock.json
