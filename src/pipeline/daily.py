@@ -256,7 +256,8 @@ def _store_alerts(cur, alerts: list[Alert]) -> None:
                 alert_type, severity, title, body,
                 source_company_id, related_vertical_id,
                 affected_tickers, data_json
-            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+            ) SELECT %s, %s, %s, %s, %s, %s,
+                     PARSE_JSON(%s), PARSE_JSON(%s)
         """, (
             a.alert_type, a.severity, a.title, a.body,
             a.source_company_id, vertical_id,
