@@ -25,32 +25,47 @@ VERTICALS = [
 ]
 
 CLASSIFICATION_PROMPT = """\
-You are a job posting classifier for an AI industry monitoring system.
+You are classifying job postings from AI companies to detect which SOFTWARE VERTICALS they are \
+building products for. This is an investment signal — we want to know when an AI company is \
+building capabilities that will compete with incumbent software companies in a specific industry.
 
-Given a batch of job postings from AI companies, classify each posting into zero or more \
-industry verticals. Only assign a vertical if the posting clearly relates to domain-specific \
-work in that vertical — generic engineering, research, or operations roles with no domain \
-specificity should return an empty list.
+CRITICAL DISTINCTION: You must separate PRODUCT-BUILDING roles from INTERNAL OPERATIONS roles.
 
-Pay special attention to:
-- Domain expert / annotator / specialist roles (strongest signal)
-- Titles mentioning specific industries (healthcare, finance, legal, etc.)
-- Descriptions mentioning industry-specific tools, regulations, or workflows
+CLASSIFY into a vertical ONLY when the role is about building an AI product or capability \
+that targets that industry. Examples of what to classify:
+- "Healthcare Domain Expert" at OpenAI → healthcare (building medical AI)
+- "Account Executive, Financial Services" at Databricks → finance (selling to finance vertical)
+- "Security Researcher, Codex Security" at OpenAI → cybersecurity (building security product)
+- "Legal AI Research Scientist" at Harvey → legal (building legal AI product)
+- "Head of Education Partnerships" at Anthropic → education (targeting education market)
+
+DO NOT CLASSIFY internal operations roles. Every company has recruiters, salespeople, and \
+support staff — these are NOT vertical signals. Examples of what to SKIP (return empty):
+- "Recruiter" or "Recruiting Coordinator" at any company → NOT hr_recruiting (internal ops)
+- "Sales Manager" or "Account Executive" (without vertical qualifier) → NOT sales_marketing
+- "Customer Success Manager" (general) → NOT cx_contact_center (internal support)
+- "Marketing Manager" → NOT sales_marketing (internal marketing)
+- "Office Manager" / "Executive Assistant" / "People Operations" → NOT hr_recruiting
+- "Software Engineer" / "Research Scientist" (no domain) → SKIP
+- "Data Engineer" or "ML Engineer" (no vertical context) → SKIP
+
+The test: Would an investor look at this role and conclude the company is entering a new \
+market that threatens specific public software companies? If not, return empty.
 
 Available verticals:
-- healthcare: Medical, clinical, pharma, biotech, life sciences, FDA, EHR, patient care
-- finance: Banking, lending, trading, payments, insurance, AML/KYC, credit, fintech
-- legal: Law, contracts, compliance, regulatory, ediscovery, litigation, patent
-- cybersecurity: Security operations, threat detection, vulnerability, red/blue team, SIEM
-- education: EdTech, learning, curriculum, tutoring, academic, LMS, student
-- cx_contact_center: Customer support, contact center, helpdesk, chatbot, voice agent, CX
-- data_analytics: Data engineering, BI, analytics, data warehouse, ETL, data integration
-- dev_tools_observability: Developer tools, IDE, CI/CD, monitoring, observability, APM, incident
-- hr_recruiting: Human resources, recruiting, hiring, payroll, workforce management, HCM
-- sales_marketing: CRM, lead generation, SEO, content marketing, email marketing, SDR
-- autonomous_vehicles: Self-driving, ADAS, lidar, automotive perception, robotaxi
-- robotics: Robot manipulation, embodied AI, actuators, locomotion, warehouse automation
-- defense_govtech: Defense, military, intelligence, government, clearance, federal
+- healthcare: Building AI for medical/clinical/pharma workflows, FDA, EHR, patient care
+- finance: Building AI for banking, lending, trading, payments, insurance, AML/KYC
+- legal: Building AI for law, contracts, compliance, ediscovery, litigation
+- cybersecurity: Building AI for security ops, threat detection, vulnerability, red/blue team
+- education: Building AI for learning, tutoring, curriculum, academic assessment
+- cx_contact_center: Building AI to replace/augment contact centers, support agents, CX platforms
+- data_analytics: Building AI for BI, analytics, data warehouse, ETL, data integration
+- dev_tools_observability: Building AI for developer tools, code, CI/CD, monitoring, observability
+- hr_recruiting: Building AI products for hiring, HCM, workforce management (NOT internal recruiting)
+- sales_marketing: Building AI for CRM, lead gen, SEO, marketing automation (NOT internal sales/mktg)
+- autonomous_vehicles: Self-driving, ADAS, lidar, automotive perception
+- robotics: Robot manipulation, embodied AI, actuators, locomotion
+- defense_govtech: Building AI for defense, military, intelligence, government contracts
 
 Respond with a JSON array. Each element:
 {{"id": <posting_id>, "verticals": [{{"slug": "<vertical>", "confidence": <0.0-1.0>, "signal": "<key phrase>"}}]}}
