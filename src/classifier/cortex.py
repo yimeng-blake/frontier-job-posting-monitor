@@ -129,9 +129,25 @@ def classify_batch(cur, postings: list[dict]) -> list[ClassificationResult]:
     return results
 
 
+MAX_CORTEX_BATCHES = 50  # safety cap for pipeline runs (50 batches = 400 postings)
+CORTEX_BATCH_DELAY = 1.0  # seconds between calls
+
+
 def classify_all(cur, postings: list[dict], batch_size: int = 8) -> list[ClassificationResult]:
+    import time
+
     all_results = []
     total_batches = (len(postings) + batch_size - 1) // batch_size
+
+    if total_batches > MAX_CORTEX_BATCHES:
+        logger.warning(
+            "Capping classification at %d batches (%d postings). %d will be deferred.",
+            MAX_CORTEX_BATCHES, MAX_CORTEX_BATCHES * batch_size,
+            len(postings) - MAX_CORTEX_BATCHES * batch_size,
+        )
+        postings = postings[: MAX_CORTEX_BATCHES * batch_size]
+        total_batches = MAX_CORTEX_BATCHES
+
     for i in range(0, len(postings), batch_size):
         batch = postings[i : i + batch_size]
         batch_num = i // batch_size + 1
@@ -142,4 +158,5 @@ def classify_all(cur, postings: list[dict], batch_size: int = 8) -> list[Classif
                 logger.info("  Batch %d/%d — %d total classifications so far", batch_num, total_batches, len(all_results))
         except Exception:
             logger.exception("Classification failed for batch %d/%d (index %d)", batch_num, total_batches, i)
+        time.sleep(CORTEX_BATCH_DELAY)
     return all_results

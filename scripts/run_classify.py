@@ -20,8 +20,11 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 BATCH_SIZE = 8
-QUERY_TIMEOUT = 60  # seconds per Cortex call
-BATCH_DELAY = 0.5   # seconds between batches — prevents account lockout
+QUERY_TIMEOUT = 60     # seconds per Cortex call
+BATCH_DELAY = 1.0      # seconds between batches
+MAX_BATCHES = 100      # hard cap per run — prevent account lockout on backfills
+                       # 100 batches = 800 postings. If more need classifying,
+                       # run the script again. Better to take 2 runs than get locked out.
 
 
 def main():
@@ -50,6 +53,12 @@ def main():
         total_batches = (len(postings) + BATCH_SIZE - 1) // BATCH_SIZE
         total_inserted = 0
         total_classified = 0
+
+        if total_batches > MAX_BATCHES:
+            logger.info("Capping at %d batches (%d postings). Run again for the rest.",
+                        MAX_BATCHES, MAX_BATCHES * BATCH_SIZE)
+            postings = postings[: MAX_BATCHES * BATCH_SIZE]
+            total_batches = MAX_BATCHES
 
         for i in range(0, len(postings), BATCH_SIZE):
             batch = postings[i : i + BATCH_SIZE]
