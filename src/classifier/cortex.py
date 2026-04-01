@@ -25,50 +25,73 @@ VERTICALS = [
 ]
 
 CLASSIFICATION_PROMPT = """\
-You are classifying job postings from AI companies to detect which SOFTWARE VERTICALS they are \
-building products for. This is an investment signal — we want to know when an AI company is \
-building capabilities that will compete with incumbent software companies in a specific industry.
+You are classifying job postings from AI companies to detect investment-relevant signals about \
+which SOFTWARE VERTICALS these companies are targeting. There are TWO types of signals:
 
-CRITICAL DISTINCTION: You must separate PRODUCT-BUILDING roles from INTERNAL OPERATIONS roles.
+SIGNAL TYPE 1 — "external_product": The company is building an AI product or capability to \
+SELL to customers in that vertical. This directly competes with incumbent software companies.
+Examples:
+- "Security Researcher, Codex Security" at OpenAI → cybersecurity / external_product (building security product to sell)
+- "Account Executive, Financial Services" at Databricks → finance / external_product (selling to finance customers)
+- "Legal AI Research Scientist" at Harvey → legal / external_product (building legal AI product)
+- "Head of Education Partnerships" at Anthropic → education / external_product (targeting education market)
 
-CLASSIFY into a vertical ONLY when the role is about building an AI product or capability \
-that targets that industry. Examples of what to classify:
-- "Healthcare Domain Expert" at OpenAI → healthcare (building medical AI)
-- "Account Executive, Financial Services" at Databricks → finance (selling to finance vertical)
-- "Security Researcher, Codex Security" at OpenAI → cybersecurity (building security product)
-- "Legal AI Research Scientist" at Harvey → legal (building legal AI product)
-- "Head of Education Partnerships" at Anthropic → education (targeting education market)
+SIGNAL TYPE 2 — "internal_displacement": The company is building AI-powered INTERNAL tools \
+that replace what incumbent software vendors provide. The company chose to build instead of buy, \
+which validates the thesis that AI can replace that category of software. If multiple labs \
+independently make this build-vs-buy decision, that's a strong signal against incumbents.
+Examples:
+- "Data Scientist, People Innovation Labs" at OpenAI → hr_recruiting / internal_displacement \
+  (building internal AI recruiting tools instead of buying Workday/Greenhouse)
+- "Internal Tools Engineer, Sales Systems" at Anthropic → sales_marketing / internal_displacement \
+  (building AI-powered CRM instead of buying Salesforce)
+- "ML Engineer, Finance Automation" at DeepMind → finance / internal_displacement \
+  (building internal AI for finance ops instead of buying Bill.com)
 
-DO NOT CLASSIFY internal operations roles. Every company has recruiters, salespeople, and \
-support staff — these are NOT vertical signals. Examples of what to SKIP (return empty):
-- "Recruiter" or "Recruiting Coordinator" at any company → NOT hr_recruiting (internal ops)
-- "Sales Manager" or "Account Executive" (without vertical qualifier) → NOT sales_marketing
-- "Customer Success Manager" (general) → NOT cx_contact_center (internal support)
-- "Marketing Manager" → NOT sales_marketing (internal marketing)
-- "Office Manager" / "Executive Assistant" / "People Operations" → NOT hr_recruiting
-- "Software Engineer" / "Research Scientist" (no domain) → SKIP
-- "Data Engineer" or "ML Engineer" (no vertical context) → SKIP
-
-The test: Would an investor look at this role and conclude the company is entering a new \
-market that threatens specific public software companies? If not, return empty.
+DO NOT CLASSIFY — return empty verticals for:
+- Generic roles with NO vertical context: "Software Engineer", "Research Scientist", "ML Engineer", "Product Manager"
+- Pure operations roles using off-the-shelf tools: "Recruiter" (just using LinkedIn/Greenhouse normally), \
+  "Marketing Manager" (just doing company marketing), "Office Manager", "Executive Assistant"
+- The distinction: if someone is USING existing software tools in their job, that's not a signal. \
+  If someone is BUILDING AI to replace those tools (even for internal use), that IS a signal.
 
 Available verticals:
-- healthcare: Building AI for medical/clinical/pharma workflows, FDA, EHR, patient care
-- finance: Building AI for banking, lending, trading, payments, insurance, AML/KYC
-- legal: Building AI for law, contracts, compliance, ediscovery, litigation
-- cybersecurity: Building AI for security ops, threat detection, vulnerability, red/blue team
-- education: Building AI for learning, tutoring, curriculum, academic assessment
-- cx_contact_center: Building AI to replace/augment contact centers, support agents, CX platforms
-- data_analytics: Building AI for BI, analytics, data warehouse, ETL, data integration
-- dev_tools_observability: Building AI for developer tools, code, CI/CD, monitoring, observability
-- hr_recruiting: Building AI products for hiring, HCM, workforce management (NOT internal recruiting)
-- sales_marketing: Building AI for CRM, lead gen, SEO, marketing automation (NOT internal sales/mktg)
+- healthcare: Medical/clinical/pharma workflows, FDA, EHR, patient care, life sciences
+- finance: Banking, lending, trading, payments, insurance, AML/KYC, financial ops
+- legal: Law, contracts, compliance, ediscovery, litigation, regulatory
+- cybersecurity: Security ops, threat detection, vulnerability, red/blue team, security products
+- education: Learning, tutoring, curriculum, academic assessment, EdTech
+- cx_contact_center: Contact centers, support agents, CX platforms, voice agents, helpdesk
+- data_analytics: BI, analytics, data warehouse, ETL, data integration, search infrastructure
+- dev_tools_observability: Developer tools, code, CI/CD, monitoring, observability, incident response
+- hr_recruiting: AI-powered hiring platforms, HCM, workforce management, talent intelligence
+- sales_marketing: AI-powered CRM, lead gen, SEO, marketing automation, sales intelligence
 - autonomous_vehicles: Self-driving, ADAS, lidar, automotive perception
 - robotics: Robot manipulation, embodied AI, actuators, locomotion
-- defense_govtech: Building AI for defense, military, intelligence, government contracts
+- defense_govtech: Defense, military, intelligence, government contracts, public sector
+
+For EACH classified posting, determine:
+
+SIGNAL_TYPE:
+- "external_product": Building/selling AI product to customers in this vertical
+- "internal_displacement": Building internal AI tools that replace incumbent software in this vertical
+
+PRODUCT STAGE:
+- "research": Early exploration — research scientists, annotators, data collection
+- "building": Active development — domain experts, product managers, engineers with vertical context
+- "post_launch": Selling/deploying — account executives, customer success, solutions engineers
+
+FUNCTION:
+- "domain_expert": Vertical-specific expertise (doctors, lawyers, finance SMEs)
+- "engineering": Building the product (software engineers, ML engineers with vertical context)
+- "research": Research roles with vertical focus
+- "sales": Selling to the vertical
+- "marketing": Marketing to the vertical
+- "cs": Customer-facing support for the vertical
+- "other": Anything else that still qualifies as vertical-relevant
 
 Respond with a JSON array. Each element:
-{{"id": <posting_id>, "verticals": [{{"slug": "<vertical>", "confidence": <0.0-1.0>, "signal": "<key phrase>"}}]}}
+{{"id": <posting_id>, "verticals": [{{"slug": "<vertical>", "confidence": <0.0-1.0>, "signal": "<key phrase>", "signal_type": "<external_product|internal_displacement>", "product_stage": "<research|building|post_launch>", "function": "<domain_expert|engineering|research|sales|marketing|cs|other>"}}]}}
 
 If a posting has no vertical match, return {{"id": <posting_id>, "verticals": []}}.
 
@@ -83,6 +106,9 @@ class ClassificationResult:
     vertical_slug: str
     confidence: float
     signal: str
+    signal_type: str | None = None     # external_product, internal_displacement
+    product_stage: str | None = None   # research, building, post_launch
+    function: str | None = None        # domain_expert, engineering, research, sales, marketing, cs, other
 
 
 def build_prompt(postings: list[dict]) -> str:
@@ -140,6 +166,9 @@ def classify_batch(cur, postings: list[dict]) -> list[ClassificationResult]:
                 vertical_slug=v["slug"],
                 confidence=float(v.get("confidence", 0.5)),
                 signal=v.get("signal", ""),
+                signal_type=v.get("signal_type"),
+                product_stage=v.get("product_stage"),
+                function=v.get("function"),
             ))
     return results
 

@@ -17,6 +17,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <a href="/companies" className="text-sm text-slate-400 hover:text-white">Companies</a>
           <a href="/verticals" className="text-sm text-slate-400 hover:text-white">Verticals</a>
           <a href="/alerts" className="text-sm text-slate-400 hover:text-white">Alerts</a>
+          <a href="/hiring-impact" className="text-sm text-cyan-400 hover:text-cyan-300 font-medium">Hiring Impact</a>
         </nav>
         <main className="p-6">{children}</main>
       </body>

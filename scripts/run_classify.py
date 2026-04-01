@@ -78,9 +78,9 @@ def main():
                     try:
                         execute(cur, """
                             INSERT INTO posting_classifications
-                              (posting_id, vertical_id, confidence, classification_method, matched_signals)
-                            SELECT %s, %s, %s, 'cortex', ARRAY_CONSTRUCT(%s)
-                        """, (r.posting_id, v_row[0], r.confidence, r.signal))
+                              (posting_id, vertical_id, confidence, classification_method, matched_signals, signal_type, product_stage, function)
+                            SELECT %s, %s, %s, 'cortex', ARRAY_CONSTRUCT(%s), %s, %s, %s
+                        """, (r.posting_id, v_row[0], r.confidence, r.signal, r.signal_type, r.product_stage, r.function))
                         total_inserted += 1
                     except Exception:
                         pass  # duplicate

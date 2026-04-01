@@ -19,6 +19,7 @@ from src.differ.detector import (
     detect_changes,
     generate_alerts,
 )
+from src.pipeline.aggregation import compute_lab_vertical_stages, compute_ticker_exposure_scores
 from src.scrapers.base import NormalizedPosting
 from src.scrapers.registry import COMPANY_CONFIGS, get_scraper
 
@@ -64,12 +65,12 @@ def _get_or_create_company(cur, config: dict) -> int:
         return row[0]
 
     execute(cur, """
-        INSERT INTO companies (name, slug, entity_type, tier, primary_vertical, board_platform, board_token, category)
-        VALUES (%s, %s, 'disruptor', %s, %s, %s, %s, %s)
+        INSERT INTO companies (name, slug, entity_type, tier, primary_vertical, board_platform, board_token, category, lab_type)
+        VALUES (%s, %s, 'disruptor', %s, %s, %s, %s, %s, %s)
     """, (
         config["name"], config["slug"], config["tier"],
         config.get("primary_vertical"), config["platform"],
-        config["token"], config["category"],
+        config["token"], config["category"], config.get("lab_type", "direct_lab"),
     ))
     row = fetchone(cur, "SELECT id FROM companies WHERE slug = %s", (config["slug"],))
     return row[0]
@@ -302,12 +303,12 @@ def _classify_new_postings(cur, company_id: int, added_external_ids: list[str], 
         if not v_row:
             continue
         execute(cur, """
-            INSERT INTO posting_classifications (posting_id, vertical_id, confidence, classification_method, matched_signals)
-            SELECT %s, %s, %s, 'cortex', ARRAY_CONSTRUCT(%s)
+            INSERT INTO posting_classifications (posting_id, vertical_id, confidence, classification_method, matched_signals, signal_type, product_stage, function)
+            SELECT %s, %s, %s, 'cortex', ARRAY_CONSTRUCT(%s), %s, %s, %s
             WHERE NOT EXISTS (
                 SELECT 1 FROM posting_classifications WHERE posting_id = %s AND vertical_id = %s
             )
-        """, (r.posting_id, v_row[0], r.confidence, r.signal, r.posting_id, v_row[0]))
+        """, (r.posting_id, v_row[0], r.confidence, r.signal, r.signal_type, r.product_stage, r.function, r.posting_id, v_row[0]))
 
 
 async def run_daily_pipeline(cfg: AppConfig, skip_classify: bool = False) -> dict:
@@ -459,7 +460,15 @@ async def run_daily_pipeline(cfg: AppConfig, skip_classify: bool = False) -> dic
         if not skip_classify:
             compute_signal_scores(cur, today)
 
-        # 10. Generate daily intelligence brief (with memory of prior briefs)
+        # 10. Compute lab×vertical stages and ticker exposure scores
+        if not skip_classify:
+            try:
+                compute_lab_vertical_stages(cur, today)
+                compute_ticker_exposure_scores(cur, today)
+            except Exception:
+                logger.exception("Aggregation (stages/exposure) failed — non-fatal")
+
+        # 11. Generate daily intelligence brief (with memory of prior briefs)
         if not skip_classify:
             try:
                 generate_daily_brief(cur, today)
@@ -467,7 +476,7 @@ async def run_daily_pipeline(cfg: AppConfig, skip_classify: bool = False) -> dic
             except Exception:
                 logger.exception("Brief/summary generation failed — non-fatal")
 
-        # 11. Update scrape run
+        # 12. Update scrape run
         execute(cur, """
             UPDATE scrape_runs SET
                 completed_at = %s, status = 'success',
@@ -475,7 +484,7 @@ async def run_daily_pipeline(cfg: AppConfig, skip_classify: bool = False) -> dic
             WHERE id = %s
         """, (datetime.now(timezone.utc).isoformat(), companies_scraped, total_postings, scrape_run_id))
 
-    # 11. Notify on critical/warning alerts
+    # 13. Notify on critical/warning alerts
     critical_alerts = [a for a in all_alerts if a.severity in ("critical", "warning")]
     if critical_alerts and cfg.slack_webhook_url:
         await _send_slack_notifications(cfg.slack_webhook_url, critical_alerts)
